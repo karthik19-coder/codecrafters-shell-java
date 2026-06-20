@@ -242,17 +242,29 @@ public class Main {
                 }
             }
         } else if (commandName.equals("jobs")) {
+            // Update active state dynamically to capture swift mutations
             for (Job job : backgroundJobs) {
-                if (!job.process.isAlive()) {
+                boolean isAlive = job.process.isAlive();
+                if (isAlive) {
+                    try {
+                        job.process.exitValue();
+                        isAlive = false;
+                    } catch (IllegalThreadStateException e) {
+                        isAlive = true;
+                    }
+                }
+                if (!isAlive) {
                     job.status = "Done";
                 }
             }
+
             int totalJobs = backgroundJobs.size();
             List<Job> remainingJobs = new ArrayList<>();
             for (int i = 0; i < totalJobs; i++) {
                 Job job = backgroundJobs.get(i);
                 String marker = (i == totalJobs - 1) ? "+" : (i == totalJobs - 2) ? "-" : " ";
                 String paddedStatus = String.format("%-24s", job.status);
+
                 if (job.status.equals("Done")) {
                     System.out.println("[" + job.id + "]" + marker + "  " + paddedStatus + job.command);
                 } else {
@@ -384,7 +396,16 @@ public class Main {
         List<Job> remainingJobs = new ArrayList<>();
         for (int i = 0; i < totalJobs; i++) {
             Job job = backgroundJobs.get(i);
-            if (!job.process.isAlive()) {
+            boolean isAlive = job.process.isAlive();
+            if (isAlive) {
+                try {
+                    job.process.exitValue();
+                    isAlive = false;
+                } catch (IllegalThreadStateException e) {
+                    isAlive = true;
+                }
+            }
+            if (!isAlive) {
                 String marker = (i == totalJobs - 1) ? "+" : (i == totalJobs - 2) ? "-" : " ";
                 System.out.println("[" + job.id + "]" + marker + "  " + String.format("%-24s", "Done") + job.command);
             } else {
