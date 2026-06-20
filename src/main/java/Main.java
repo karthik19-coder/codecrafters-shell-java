@@ -23,46 +23,52 @@ public class Main {
                 continue;
             }
 
+            // --- Robust Shell Command Tokenizer ---
+            List<String> tokens = parseArguments(input);
+            if (tokens.isEmpty()) {
+                continue;
+            }
+            String command = tokens.get(0);
+            // --------------------------------------
+
             // Handle the exit builtin
-            if (input.equals("exit")) {
+            if (command.equals("exit")) {
                 break;
             }
 
             // Handle the echo builtin
-            if (input.startsWith("echo ")) {
-                System.out.println(input.substring(5));
+            if (command.equals("echo")) {
+                // Join tokens starting from index 1 with a single space
+                List<String> argsList = tokens.subList(1, tokens.size());
+                System.out.println(String.join(" ", argsList));
                 continue;
             }
 
             // Handle the pwd builtin
-            if (input.equals("pwd")) {
+            if (command.equals("pwd")) {
                 System.out.println(System.getProperty("user.dir"));
                 continue;
             }
 
-            // Handle the cd builtin with support for relative, absolute, and home paths
-            if (input.startsWith("cd ")) {
-                String targetDir = input.substring(3).trim();
+            // Handle the cd builtin
+            if (command.equals("cd")) {
+                String targetDir = tokens.size() > 1 ? tokens.get(1) : "~";
                 Path path;
 
-                // --- UPDATED: Handle the home directory shortcut (~) ---
                 if (targetDir.equals("~")) {
                     String homeDir = System.getenv("HOME");
                     if (homeDir == null) {
-                        // Fallback mechanism just in case
                         homeDir = System.getProperty("user.home");
                     }
                     path = Paths.get(homeDir);
                 } else {
                     path = Paths.get(targetDir);
-                    // Resolve relative paths safely against our tracked user.dir
                     if (!path.isAbsolute()) {
                         path = Paths.get(System.getProperty("user.dir")).resolve(path).normalize();
                     } else {
                         path = path.normalize();
                     }
                 }
-                // -------------------------------------------------------
 
                 if (Files.exists(path) && Files.isDirectory(path)) {
                     System.setProperty("user.dir", path.toAbsolutePath().toString());
@@ -73,8 +79,11 @@ public class Main {
             }
 
             // Handle the type builtin
-            if (input.startsWith("type ")) {
-                String arg = input.substring(5).trim();
+            if (command.equals("type")) {
+                if (tokens.size() < 2) {
+                    continue;
+                }
+                String arg = tokens.get(1);
 
                 if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd")
                         || arg.equals("cd")) {
@@ -92,26 +101,50 @@ public class Main {
             }
 
             // Handle external command execution
-            String[] parts = input.split(" +");
-            String command = parts[0];
-
             String executablePath = findInPath(command);
             if (executablePath != null) {
-                List<String> commandList = new ArrayList<>();
-                commandList.add(command);
-                for (int i = 1; i < parts.length; i++) {
-                    commandList.add(parts[i]);
-                }
-
-                ProcessBuilder pb = new ProcessBuilder(commandList);
+                ProcessBuilder pb = new ProcessBuilder(tokens);
                 pb.directory(new File(System.getProperty("user.dir")));
                 pb.inheritIO();
                 Process process = pb.start();
                 process.waitFor();
             } else {
-                System.out.println(input + ": command not found");
+                System.out.println(command + ": command not found");
             }
         }
+    }
+
+    // Helper to accurately handle single-quoted parameters and whitespace
+    private static List<String> parseArguments(String input) {
+        List<String> tokens = new ArrayList<>();
+        StringBuilder currentToken = new StringBuilder();
+        boolean inSingleQuotes = false;
+        boolean hasContent = false; // Tracks empty strings within quotes like ''
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (c == '\'') {
+                inSingleQuotes = !inSingleQuotes;
+                hasContent = true; // explicitly preserve quotes even if they're empty
+            } else if (inSingleQuotes) {
+                currentToken.append(c);
+            } else if (Character.isWhitespace(c)) {
+                if (currentToken.length() > 0 || hasContent) {
+                    tokens.add(currentToken.toString());
+                    currentToken.setLength(0);
+                    hasContent = false;
+                }
+            } else {
+                currentToken.append(c);
+            }
+        }
+
+        if (currentToken.length() > 0 || hasContent) {
+            tokens.add(currentToken.toString());
+        }
+
+        return tokens;
     }
 
     private static String findInPath(String command) {
