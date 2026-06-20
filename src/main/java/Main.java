@@ -25,10 +25,22 @@ public class Main {
                 break;
             }
 
-            // --- ADDED THIS CHECK FOR THE ECHO BUILTIN ---
+            // Check for the echo builtin
             if (input.startsWith("echo ")) {
-                // Extract everything after "echo " (which is 5 characters long)
                 System.out.println(input.substring(5));
+                continue;
+            }
+
+            // --- ADDED THIS CHECK FOR THE TYPE BUILTIN ---
+            if (input.startsWith("type ")) {
+                String arg = input.substring(5).trim();
+
+                // Check if the argument is a known builtin command
+                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type")) {
+                    System.out.println(arg + " is a shell builtin");
+                } else {
+                    System.out.println(arg + ": not found");
+                }
                 continue;
             }
             // -----------------------------------------------
