@@ -20,6 +20,12 @@ public class Main {
                 continue;
             }
 
+            // --- ADDED THIS CHECK FOR THE EXIT BUILTIN ---
+            if (input.equals("exit")) {
+                break;
+            }
+            // ----------------------------------------------
+
             // Eval & Print: Treat it as an invalid command for this stage
             System.out.println(input + ": command not found");
 
