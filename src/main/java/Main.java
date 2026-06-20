@@ -23,13 +23,11 @@ public class Main {
                 continue;
             }
 
-            // --- Updated Shell Command Tokenizer ---
             List<String> tokens = parseArguments(input);
             if (tokens.isEmpty()) {
                 continue;
             }
             String command = tokens.get(0);
-            // --------------------------------------
 
             // Handle the exit builtin
             if (command.equals("exit")) {
@@ -113,30 +111,36 @@ public class Main {
         }
     }
 
-    // Helper to accurately handle single, double quotes, and mixed tokens
+    // Helper to handle single quotes, double quotes, and backslashes outside quotes
     private static List<String> parseArguments(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder currentToken = new StringBuilder();
         boolean inSingleQuotes = false;
         boolean inDoubleQuotes = false;
-        boolean hasContent = false; // Ensures empty quotes like "" or '' are explicitly collected
+        boolean hasContent = false;
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            if (c == '\'' && !inDoubleQuotes) {
-                // Toggle single quotes if we aren't wrapped in double quotes
+            // --- ADDED: Handle Backslash Outside Quotes ---
+            if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
+                // If there is a next character, append it literally and skip its normal check
+                if (i + 1 < input.length()) {
+                    currentToken.append(input.charAt(i + 1));
+                    hasContent = true;
+                    i++; // Advance past the escaped character
+                }
+            }
+            // ----------------------------------------------
+            else if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 hasContent = true;
             } else if (c == '"' && !inSingleQuotes) {
-                // Toggle double quotes if we aren't wrapped in single quotes
                 inDoubleQuotes = !inDoubleQuotes;
                 hasContent = true;
             } else if (inSingleQuotes || inDoubleQuotes) {
-                // Collect everything inside active quotes literally
                 currentToken.append(c);
             } else if (Character.isWhitespace(c)) {
-                // Space terminates an unquoted argument token context
                 if (currentToken.length() > 0 || hasContent) {
                     tokens.add(currentToken.toString());
                     currentToken.setLength(0);
