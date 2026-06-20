@@ -20,11 +20,18 @@ public class Main {
                 continue;
             }
 
-            // --- ADDED THIS CHECK FOR THE EXIT BUILTIN ---
+            // Check if the user wants to exit
             if (input.equals("exit")) {
                 break;
             }
-            // ----------------------------------------------
+
+            // --- ADDED THIS CHECK FOR THE ECHO BUILTIN ---
+            if (input.startsWith("echo ")) {
+                // Extract everything after "echo " (which is 5 characters long)
+                System.out.println(input.substring(5));
+                continue;
+            }
+            // -----------------------------------------------
 
             // Eval & Print: Treat it as an invalid command for this stage
             System.out.println(input + ": command not found");
