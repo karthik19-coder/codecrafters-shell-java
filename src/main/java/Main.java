@@ -5,18 +5,38 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Scanner;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class Main {
+    // Structural job tracking representation
+    private static class Job {
+        int id;
+        Process process;
+        String commandLine;
+
+        Job(int id, Process process, String commandLine) {
+            this.id = id;
+            this.process = process;
+            this.commandLine = commandLine;
+        }
+    }
+
+    private static final ConcurrentHashMap<Integer, Job> activeJobs = new ConcurrentHashMap<>();
+    private static final AtomicInteger jobIdSequence = new AtomicInteger(1);
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
         PrintStream originalOut = System.out;
         PrintStream originalErr = System.err;
 
         while (true) {
-            // Always ensure standard streams are reset back to the terminal before
-            // prompting
+            // Reap any finished jobs asynchronously before showing the prompt
+            reapCompletedJobs(false);
+
             System.setOut(originalOut);
             System.setErr(originalErr);
             System.out.print("$ ");
@@ -31,6 +51,13 @@ public class Main {
                 continue;
             }
 
+            // Check if this command should run in the background
+            boolean isBackground = false;
+            if (input.endsWith("&")) {
+                isBackground = true;
+                input = input.substring(0, input.length() - 1).trim();
+            }
+
             List<String> tokens = parseArguments(input);
             if (tokens.isEmpty()) {
                 continue;
@@ -39,8 +66,8 @@ public class Main {
             // --- REDIRECTION HANDLING ---
             String outputFile = null;
             int redirectIndex = -1;
-            boolean isStandardOut = true; // true for stdout (> or >>), false for stderr (2> or 2>>)
-            boolean isAppend = false; // true for append (>>), false for overwrite (>)
+            boolean isStandardOut = true;
+            boolean isAppend = false;
 
             for (int i = 0; i < tokens.size(); i++) {
                 String token = tokens.get(i);
@@ -70,7 +97,6 @@ public class Main {
                 }
             }
 
-            // Isolate command and args by dropping operators and files
             if (redirectIndex != -1) {
                 tokens = new ArrayList<>(tokens.subList(0, redirectIndex));
             }
@@ -82,7 +108,6 @@ public class Main {
             String command = tokens.get(0);
             FileOutputStream fos = null;
 
-            // Handle stream redirection for internal builtins
             if (outputFile != null) {
                 File file = new File(outputFile);
                 if (file.getParentFile() != null) {
@@ -90,44 +115,51 @@ public class Main {
                 }
                 fos = new FileOutputStream(file, isAppend);
                 PrintStream ps = new PrintStream(fos);
-
-                if (isStandardOut) {
+                if (isStandardOut)
                     System.setOut(ps);
-                } else {
+                else
                     System.setErr(ps);
-                }
             }
-            // -----------------------------
 
             try {
-                // Handle the exit builtin
+                // Handle the jobs builtin
+                if (command.equals("jobs")) {
+                    // Force a collection check on jobs before displaying table listings
+                    reapCompletedJobs(false);
+                    List<Integer> sortedIds = new ArrayList<>(activeJobs.keySet());
+                    Collections.sort(sortedIds);
+                    for (int id : sortedIds) {
+                        Job j = activeJobs.get(id);
+                        if (j != null && j.process.isAlive()) {
+                            System.out
+                                    .println("[" + j.id + "] " + j.process.pid() + " Running " + j.commandLine + " &");
+                        }
+                    }
+                    continue;
+                }
+
                 if (command.equals("exit")) {
                     break;
                 }
 
-                // Handle the echo builtin
                 if (command.equals("echo")) {
                     List<String> argsList = tokens.subList(1, tokens.size());
                     System.out.println(String.join(" ", argsList));
                     continue;
                 }
 
-                // Handle the pwd builtin
                 if (command.equals("pwd")) {
                     System.out.println(System.getProperty("user.dir"));
                     continue;
                 }
 
-                // Handle the cd builtin
                 if (command.equals("cd")) {
                     String targetDir = tokens.size() > 1 ? tokens.get(1) : "~";
                     Path path;
-
                     if (targetDir.equals("~")) {
                         String homeDir = System.getenv("HOME");
-                        if (homeDir == null) {
+                        if (homeDir == null)
                             homeDir = System.getProperty("user.home");
-                        }
                         path = Paths.get(homeDir);
                     } else {
                         path = Paths.get(targetDir);
@@ -146,24 +178,20 @@ public class Main {
                     continue;
                 }
 
-                // Handle the type builtin
                 if (command.equals("type")) {
-                    if (tokens.size() < 2) {
+                    if (tokens.size() < 2)
                         continue;
-                    }
                     String arg = tokens.get(1);
-
                     if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd")
-                            || arg.equals("cd")) {
+                            || arg.equals("cd") || arg.equals("jobs")) {
                         System.out.println(arg + " is a shell builtin");
-                        continue;
-                    }
-
-                    String executablePath = findInPath(arg);
-                    if (executablePath != null) {
-                        System.out.println(arg + " is " + executablePath);
                     } else {
-                        System.out.println(arg + ": not found");
+                        String executablePath = findInPath(arg);
+                        if (executablePath != null) {
+                            System.out.println(arg + " is " + executablePath);
+                        } else {
+                            System.out.println(arg + ": not found");
+                        }
                     }
                     continue;
                 }
@@ -175,11 +203,8 @@ public class Main {
                     pb.directory(new File(System.getProperty("user.dir")));
 
                     if (outputFile != null) {
-                        // Close local stream to allow child process write access
-                        if (fos != null) {
+                        if (fos != null)
                             fos.close();
-                        }
-
                         File targetFile = new File(outputFile);
                         ProcessBuilder.Redirect redirectMode = isAppend ? ProcessBuilder.Redirect.appendTo(targetFile)
                                 : ProcessBuilder.Redirect.to(targetFile);
@@ -196,7 +221,24 @@ public class Main {
                     }
 
                     Process process = pb.start();
-                    process.waitFor();
+
+                    if (isBackground) {
+                        // Allocate the lowest available slot number (Recycle IDs)
+                        int nextId = 1;
+                        while (activeJobs.containsKey(nextId)) {
+                            nextId++;
+                        }
+
+                        String displayCmd = String.join(" ", tokens);
+                        Job newJob = new Job(nextId, process, displayCmd);
+                        activeJobs.put(nextId, newJob);
+
+                        // Match formal POSIX output expectations: [id] pid
+                        System.out.println("[" + nextId + "] " + process.pid());
+                    } else {
+                        // Synchronous process blocks shell
+                        process.waitFor();
+                    }
                 } else {
                     System.err.println(command + ": command not found");
                 }
@@ -205,6 +247,18 @@ public class Main {
                     fos.flush();
                     fos.close();
                 }
+            }
+        }
+    }
+
+    private static void reapCompletedJobs(boolean programmaticCall) {
+        List<Integer> ids = new ArrayList<>(activeJobs.keySet());
+        Collections.sort(ids);
+        for (int id : ids) {
+            Job j = activeJobs.get(id);
+            if (j != null && !j.process.isAlive()) {
+                System.out.println("[" + j.id + "] " + j.process.pid() + " Done " + j.commandLine + " &");
+                activeJobs.remove(id);
             }
         }
     }
