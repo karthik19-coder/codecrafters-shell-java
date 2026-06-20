@@ -9,7 +9,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Scanner;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public class Main {
     private static class Job {
@@ -25,7 +24,7 @@ public class Main {
     }
 
     private static final ConcurrentHashMap<Integer, Job> activeJobs = new ConcurrentHashMap<>();
-    private static final List<Integer> jobHistory = new ArrayList<>(); // Tracks order for + and - signifiers
+    private static final List<Integer> jobHistory = new ArrayList<>();
 
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
@@ -33,7 +32,9 @@ public class Main {
         PrintStream originalErr = System.err;
 
         while (true) {
-            reapCompletedJobs(false);
+            // Step 1: Proactively check and notify completed jobs BEFORE rendering the
+            // prompt
+            reapCompletedJobs();
 
             System.setOut(originalOut);
             System.setErr(originalErr);
@@ -127,7 +128,6 @@ public class Main {
                     for (int id : sortedIds) {
                         Job j = activeJobs.get(id);
                         if (j != null) {
-                            // Calculate proper POSIX job status symbol (+, -, or space)
                             String symbol = " ";
                             int totalHistory = jobHistory.size();
                             if (totalHistory > 0 && jobHistory.get(totalHistory - 1) == id) {
@@ -259,7 +259,7 @@ public class Main {
         }
     }
 
-    private static void reapCompletedJobs(boolean programmaticCall) {
+    private static void reapCompletedJobs() {
         List<Integer> ids = new ArrayList<>(activeJobs.keySet());
         Collections.sort(ids);
         for (int id : ids) {
