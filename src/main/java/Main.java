@@ -40,26 +40,32 @@ public class Main {
                 continue;
             }
 
-            // --- ADDED: Handle the cd builtin ---
+            // Handle the cd builtin with support for relative paths
             if (input.startsWith("cd ")) {
                 String targetDir = input.substring(3).trim();
                 Path path = Paths.get(targetDir);
 
+                // --- FIX FOR RELATIVE PATHS ---
+                // If the path isn't absolute, resolve it manually against our tracked user.dir
+                if (!path.isAbsolute()) {
+                    path = Paths.get(System.getProperty("user.dir")).resolve(path).normalize();
+                } else {
+                    path = path.normalize();
+                }
+                // ------------------------------
+
                 if (Files.exists(path) && Files.isDirectory(path)) {
-                    // Update the shell's working directory state
                     System.setProperty("user.dir", path.toAbsolutePath().toString());
                 } else {
                     System.out.println("cd: " + targetDir + ": No such file or directory");
                 }
                 continue;
             }
-            // ------------------------------------
 
             // Handle the type builtin
             if (input.startsWith("type ")) {
                 String arg = input.substring(5).trim();
 
-                // UPDATED: Added "cd" to the list of known shell builtins
                 if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd")
                         || arg.equals("cd")) {
                     System.out.println(arg + " is a shell builtin");
@@ -88,11 +94,7 @@ public class Main {
                 }
 
                 ProcessBuilder pb = new ProcessBuilder(commandList);
-
-                // CRITICAL FIX FOR LATER STAGES: Force the external process
-                // to spawn in the shell's current working directory state
                 pb.directory(new File(System.getProperty("user.dir")));
-
                 pb.inheritIO();
                 Process process = pb.start();
                 process.waitFor();
