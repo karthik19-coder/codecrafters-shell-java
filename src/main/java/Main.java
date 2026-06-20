@@ -34,11 +34,19 @@ public class Main {
                 continue;
             }
 
+            // --- ADDED: Handle the pwd builtin ---
+            if (input.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
+                continue;
+            }
+            // ------------------------------------
+
             // Handle the type builtin
             if (input.startsWith("type ")) {
                 String arg = input.substring(5).trim();
 
-                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type")) {
+                // UPDATED: Added "pwd" to the list of known shell builtins
+                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd")) {
                     System.out.println(arg + " is a shell builtin");
                     continue;
                 }
@@ -58,11 +66,7 @@ public class Main {
 
             String executablePath = findInPath(command);
             if (executablePath != null) {
-                // Prepare arguments for ProcessBuilder
                 List<String> commandList = new ArrayList<>();
-
-                // FIX: Pass the raw command name so that Arg #0 matches exactly what was typed,
-                // while still validating it exists via findInPath.
                 commandList.add(command);
                 for (int i = 1; i < parts.length; i++) {
                     commandList.add(parts[i]);
