@@ -12,10 +12,13 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
         PrintStream originalOut = System.out;
+        PrintStream originalErr = System.err;
 
         while (true) {
-            // Always ensure stdout is reset back to terminal before prompting
+            // Always ensure standard streams are reset back to the terminal before
+            // prompting
             System.setOut(originalOut);
+            System.setErr(originalErr);
             System.out.print("$ ");
 
             if (!scanner.hasNextLine()) {
@@ -36,10 +39,30 @@ public class Main {
             // --- REDIRECTION HANDLING ---
             String outputFile = null;
             int redirectIndex = -1;
+            boolean isStandardOut = true; // true for stdout (> or >>), false for stderr (2> or 2>>)
+            boolean isAppend = false; // true for append (>>), false for overwrite (>)
 
             for (int i = 0; i < tokens.size(); i++) {
-                if (tokens.get(i).equals(">") || tokens.get(i).equals("1>")) {
+                String token = tokens.get(i);
+                if (token.equals(">") || token.equals("1>")) {
                     redirectIndex = i;
+                    isStandardOut = true;
+                    isAppend = false;
+                } else if (token.equals(">>") || token.equals("1>>")) {
+                    redirectIndex = i;
+                    isStandardOut = true;
+                    isAppend = true;
+                } else if (token.equals("2>")) {
+                    redirectIndex = i;
+                    isStandardOut = false;
+                    isAppend = false;
+                } else if (token.equals("2>>")) {
+                    redirectIndex = i;
+                    isStandardOut = false;
+                    isAppend = true;
+                }
+
+                if (redirectIndex != -1) {
                     if (i + 1 < tokens.size()) {
                         outputFile = tokens.get(i + 1);
                     }
@@ -47,8 +70,7 @@ public class Main {
                 }
             }
 
-            // If a redirection operator is present, truncate tokens to isolate the command
-            // & args
+            // Isolate command and args by dropping operators and files
             if (redirectIndex != -1) {
                 tokens = new ArrayList<>(tokens.subList(0, redirectIndex));
             }
@@ -60,15 +82,20 @@ public class Main {
             String command = tokens.get(0);
             FileOutputStream fos = null;
 
-            // Redirect local Java System.out for builtins if needed
+            // Handle stream redirection for internal builtins
             if (outputFile != null) {
                 File file = new File(outputFile);
-                // Ensure parent paths exist
                 if (file.getParentFile() != null) {
                     file.getParentFile().mkdirs();
                 }
-                fos = new FileOutputStream(file);
-                System.setOut(new PrintStream(fos));
+                fos = new FileOutputStream(file, isAppend);
+                PrintStream ps = new PrintStream(fos);
+
+                if (isStandardOut) {
+                    System.setOut(ps);
+                } else {
+                    System.setErr(ps);
+                }
             }
             // -----------------------------
 
@@ -114,7 +141,7 @@ public class Main {
                     if (Files.exists(path) && Files.isDirectory(path)) {
                         System.setProperty("user.dir", path.toAbsolutePath().toString());
                     } else {
-                        System.out.println("cd: " + targetDir + ": No such file or directory");
+                        System.err.println("cd: " + targetDir + ": No such file or directory");
                     }
                     continue;
                 }
@@ -148,12 +175,22 @@ public class Main {
                     pb.directory(new File(System.getProperty("user.dir")));
 
                     if (outputFile != null) {
-                        // Close our local file stream to allow external process to bind cleanly
-                        if (fos != null)
+                        // Close local stream to allow child process write access
+                        if (fos != null) {
                             fos.close();
+                        }
 
-                        pb.redirectOutput(new File(outputFile));
-                        pb.redirectError(ProcessBuilder.Redirect.INHERIT); // Keep stderr pointing to terminal
+                        File targetFile = new File(outputFile);
+                        ProcessBuilder.Redirect redirectMode = isAppend ? ProcessBuilder.Redirect.appendTo(targetFile)
+                                : ProcessBuilder.Redirect.to(targetFile);
+
+                        if (isStandardOut) {
+                            pb.redirectOutput(redirectMode);
+                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        } else {
+                            pb.redirectError(redirectMode);
+                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        }
                     } else {
                         pb.inheritIO();
                     }
@@ -161,10 +198,9 @@ public class Main {
                     Process process = pb.start();
                     process.waitFor();
                 } else {
-                    System.out.println(command + ": command not found");
+                    System.err.println(command + ": command not found");
                 }
             } finally {
-                // Ensure local streams flush and close gracefully at the end of loop cycle
                 if (fos != null) {
                     fos.flush();
                     fos.close();
