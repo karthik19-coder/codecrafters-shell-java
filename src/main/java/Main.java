@@ -2,18 +2,17 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
-        // Start the infinite REPL loop
         while (true) {
-            // Read: Display the prompt
             System.out.print("$ ");
 
-            // Check if there is an input stream available (avoids crashes on EOF)
             if (!scanner.hasNextLine()) {
                 break;
             }
@@ -24,58 +23,73 @@ public class Main {
                 continue;
             }
 
-            // Check if the user wants to exit
+            // Handle the exit builtin
             if (input.equals("exit")) {
                 break;
             }
 
-            // Check for the echo builtin
+            // Handle the echo builtin
             if (input.startsWith("echo ")) {
                 System.out.println(input.substring(5));
                 continue;
             }
 
-            // Updated check for the type builtin
+            // Handle the type builtin
             if (input.startsWith("type ")) {
                 String arg = input.substring(5).trim();
 
-                // 1. Check if the argument is a known builtin command
                 if (arg.equals("echo") || arg.equals("exit") || arg.equals("type")) {
                     System.out.println(arg + " is a shell builtin");
                     continue;
                 }
 
-                // 2. Search for the command in the PATH directories
-                String pathEnv = System.getenv("PATH");
-                boolean found = false;
-
-                if (pathEnv != null) {
-                    // Split the path using the OS-specific path separator (':' on Linux/macOS, ';'
-                    // on Windows)
-                    String[] directories = pathEnv.split(File.pathSeparator);
-
-                    for (String dir : directories) {
-                        Path filePath = Paths.get(dir, arg);
-                        // Check if the file exists and is executable
-                        if (Files.exists(filePath) && Files.isExecutable(filePath)) {
-                            System.out.println(arg + " is " + filePath.toAbsolutePath());
-                            found = true;
-                            break; // Stop searching once the first executable match is found
-                        }
-                    }
-                }
-
-                // 3. If not found anywhere, print not found
-                if (!found) {
+                String executablePath = findInPath(arg);
+                if (executablePath != null) {
+                    System.out.println(arg + " is " + executablePath);
+                } else {
                     System.out.println(arg + ": not found");
                 }
                 continue;
             }
 
-            // Eval & Print: Treat it as an invalid command for this stage
-            System.out.println(input + ": command not found");
+            // --- ADDED: Handle external command execution ---
+            // Split the input by spaces to separate the command from its arguments
+            String[] parts = input.split(" +");
+            String command = parts[0];
 
-            // Loop: The loop automatically continues back to the top!
+            String executablePath = findInPath(command);
+            if (executablePath != null) {
+                // Prepare the full list of arguments for ProcessBuilder
+                List<String> commandList = new ArrayList<>();
+                commandList.add(executablePath); // Use full resolved path
+                for (int i = 1; i < parts.length; i++) {
+                    commandList.add(parts[i]);
+                }
+
+                // Initialize ProcessBuilder, inherit IO to output directly to terminal
+                ProcessBuilder pb = new ProcessBuilder(commandList);
+                pb.inheritIO();
+                Process process = pb.start();
+                process.waitFor(); // Wait for the program to complete before prompting again
+            } else {
+                System.out.println(input + ": command not found");
+            }
+            // -------------------------------------------------
         }
+    }
+
+    // Helper method to look up a command in the system PATH
+    private static String findInPath(String command) {
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv != null) {
+            String[] directories = pathEnv.split(File.pathSeparator);
+            for (String dir : directories) {
+                Path filePath = Paths.get(dir, command);
+                if (Files.exists(filePath) && Files.isExecutable(filePath)) {
+                    return filePath.toAbsolutePath().toString();
+                }
+            }
+        }
+        return null;
     }
 }
