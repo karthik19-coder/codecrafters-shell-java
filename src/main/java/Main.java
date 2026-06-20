@@ -111,7 +111,7 @@ public class Main {
         }
     }
 
-    // Command-line state machine tokenizer
+    // Command-line state machine tokenizer with double-quoted backslash parsing
     private static List<String> parseArguments(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder currentToken = new StringBuilder();
@@ -122,7 +122,7 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            // Handle backslashes ONLY when completely outside any quotes
+            // 1. Handle backslashes outside of all quotes
             if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
                 if (i + 1 < input.length()) {
                     currentToken.append(input.charAt(i + 1));
@@ -130,21 +130,39 @@ public class Main {
                     i++;
                 }
             }
-            // Toggle single quotes if not inside double quotes
+            // 2. Toggle single quotes if not inside double quotes
             else if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 hasContent = true;
             }
-            // Toggle double quotes if not inside single quotes
+            // 3. Toggle double quotes if not inside single quotes
             else if (c == '"' && !inSingleQuotes) {
                 inDoubleQuotes = !inDoubleQuotes;
                 hasContent = true;
             }
-            // While single or double quotes are open, treat characters literally
+            // 4. --- UPDATED: Handle backslashes inside double quotes ---
+            else if (inDoubleQuotes && c == '\\') {
+                if (i + 1 < input.length()) {
+                    char nextChar = input.charAt(i + 1);
+                    // Only escape specific characters: ", \, $, `, and newline
+                    if (nextChar == '"' || nextChar == '\\' || nextChar == '$' || nextChar == '`') {
+                        currentToken.append(nextChar);
+                        i++; // Consume the escaped character
+                    } else {
+                        // Treat the backslash literally if it precedes any other character
+                        currentToken.append(c);
+                    }
+                    hasContent = true;
+                } else {
+                    currentToken.append(c);
+                    hasContent = true;
+                }
+            }
+            // 5. While single or double quotes are open, treat everything else literally
             else if (inSingleQuotes || inDoubleQuotes) {
                 currentToken.append(c);
             }
-            // Handle space parameter termination outside of quotes
+            // 6. Handle whitespace parameter boundaries outside quotes
             else if (Character.isWhitespace(c)) {
                 if (currentToken.length() > 0 || hasContent) {
                     tokens.add(currentToken.toString());
@@ -152,7 +170,7 @@ public class Main {
                     hasContent = false;
                 }
             }
-            // Normal character processing
+            // 7. General character accumulation
             else {
                 currentToken.append(c);
             }
