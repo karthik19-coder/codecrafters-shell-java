@@ -111,7 +111,7 @@ public class Main {
         }
     }
 
-    // Helper to handle single quotes, double quotes, and backslashes outside quotes
+    // Command-line state machine tokenizer
     private static List<String> parseArguments(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder currentToken = new StringBuilder();
@@ -122,31 +122,38 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            // --- ADDED: Handle Backslash Outside Quotes ---
+            // Handle backslashes ONLY when completely outside any quotes
             if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
-                // If there is a next character, append it literally and skip its normal check
                 if (i + 1 < input.length()) {
                     currentToken.append(input.charAt(i + 1));
                     hasContent = true;
-                    i++; // Advance past the escaped character
+                    i++;
                 }
             }
-            // ----------------------------------------------
+            // Toggle single quotes if not inside double quotes
             else if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 hasContent = true;
-            } else if (c == '"' && !inSingleQuotes) {
+            }
+            // Toggle double quotes if not inside single quotes
+            else if (c == '"' && !inSingleQuotes) {
                 inDoubleQuotes = !inDoubleQuotes;
                 hasContent = true;
-            } else if (inSingleQuotes || inDoubleQuotes) {
+            }
+            // While single or double quotes are open, treat characters literally
+            else if (inSingleQuotes || inDoubleQuotes) {
                 currentToken.append(c);
-            } else if (Character.isWhitespace(c)) {
+            }
+            // Handle space parameter termination outside of quotes
+            else if (Character.isWhitespace(c)) {
                 if (currentToken.length() > 0 || hasContent) {
                     tokens.add(currentToken.toString());
                     currentToken.setLength(0);
                     hasContent = false;
                 }
-            } else {
+            }
+            // Normal character processing
+            else {
                 currentToken.append(c);
             }
         }
