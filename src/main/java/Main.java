@@ -52,33 +52,32 @@ public class Main {
                 continue;
             }
 
-            // --- ADDED: Handle external command execution ---
-            // Split the input by spaces to separate the command from its arguments
+            // Handle external command execution
             String[] parts = input.split(" +");
             String command = parts[0];
 
             String executablePath = findInPath(command);
             if (executablePath != null) {
-                // Prepare the full list of arguments for ProcessBuilder
+                // Prepare arguments for ProcessBuilder
                 List<String> commandList = new ArrayList<>();
-                commandList.add(executablePath); // Use full resolved path
+
+                // FIX: Pass the raw command name so that Arg #0 matches exactly what was typed,
+                // while still validating it exists via findInPath.
+                commandList.add(command);
                 for (int i = 1; i < parts.length; i++) {
                     commandList.add(parts[i]);
                 }
 
-                // Initialize ProcessBuilder, inherit IO to output directly to terminal
                 ProcessBuilder pb = new ProcessBuilder(commandList);
                 pb.inheritIO();
                 Process process = pb.start();
-                process.waitFor(); // Wait for the program to complete before prompting again
+                process.waitFor();
             } else {
                 System.out.println(input + ": command not found");
             }
-            // -------------------------------------------------
         }
     }
 
-    // Helper method to look up a command in the system PATH
     private static String findInPath(String command) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv != null) {
