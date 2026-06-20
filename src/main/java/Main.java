@@ -40,19 +40,29 @@ public class Main {
                 continue;
             }
 
-            // Handle the cd builtin with support for relative paths
+            // Handle the cd builtin with support for relative, absolute, and home paths
             if (input.startsWith("cd ")) {
                 String targetDir = input.substring(3).trim();
-                Path path = Paths.get(targetDir);
+                Path path;
 
-                // --- FIX FOR RELATIVE PATHS ---
-                // If the path isn't absolute, resolve it manually against our tracked user.dir
-                if (!path.isAbsolute()) {
-                    path = Paths.get(System.getProperty("user.dir")).resolve(path).normalize();
+                // --- UPDATED: Handle the home directory shortcut (~) ---
+                if (targetDir.equals("~")) {
+                    String homeDir = System.getenv("HOME");
+                    if (homeDir == null) {
+                        // Fallback mechanism just in case
+                        homeDir = System.getProperty("user.home");
+                    }
+                    path = Paths.get(homeDir);
                 } else {
-                    path = path.normalize();
+                    path = Paths.get(targetDir);
+                    // Resolve relative paths safely against our tracked user.dir
+                    if (!path.isAbsolute()) {
+                        path = Paths.get(System.getProperty("user.dir")).resolve(path).normalize();
+                    } else {
+                        path = path.normalize();
+                    }
                 }
-                // ------------------------------
+                // -------------------------------------------------------
 
                 if (Files.exists(path) && Files.isDirectory(path)) {
                     System.setProperty("user.dir", path.toAbsolutePath().toString());
